@@ -1,5 +1,7 @@
 import {
+  isProviderSnapshotNewChatReady,
   normalizeProviderAccentColor,
+  resolveNewChatModelOption,
   resolveProviderInstanceDisplayName,
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
@@ -47,6 +49,7 @@ export type ModelOption = {
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
   readonly isUnavailable?: boolean;
+  readonly isProviderUnready?: boolean;
   readonly isRetired?: boolean;
   readonly isHidden?: boolean;
   readonly capabilities: ModelCapabilities | null;
@@ -304,8 +307,7 @@ export function resolveNewTaskModelSelection(input: {
     input.draftSelection ??
     input.projectDefaultSelection ??
     input.stickySelection ??
-    input.modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
-    input.modelOptions.find((option) => !option.isUnavailable)?.selection ??
+    resolveNewChatModelOption(input.modelOptions, (option) => option.providerDriver)?.selection ??
     null
   );
 }
@@ -499,6 +501,7 @@ function computeModelOptions(
         isHidden: !model.isCustom && hiddenModels.has(model.slug),
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
+        ...(isProviderSnapshotNewChatReady(provider) ? {} : { isProviderUnready: true }),
         ...(updateRequired ? { providerUpdateRequired: updateRequired } : {}),
         ...(provider.subProviders?.length ? { providerSubProviders: provider.subProviders } : {}),
         capabilities: model.capabilities,

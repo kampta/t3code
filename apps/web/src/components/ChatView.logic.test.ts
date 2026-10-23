@@ -359,6 +359,37 @@ describe("resolveComposerProviderSelection", () => {
     ).toBe(sessionEntry.driverKind);
   });
 
+  it.each<[string, Partial<ServerProvider>, string | undefined]>([
+    ["starts on Codex", {}, "codex"],
+    ["keeps Codex after one late check", { status: "warning", modelsRetained: true }, "codex"],
+    ["skips Codex while it needs attention", { status: "warning" }, "claudeAgent"],
+    ["skips Codex while it is broken", { status: "error" }, "claudeAgent"],
+    ["skips Codex while it is turned off", { enabled: false }, "claudeAgent"],
+  ])("a new chat with no pick %s", (_, codex, expected) => {
+    const entries = [entry("codex", "codex", codex), entry("claudeAgent")];
+    const select = (candidate: string | null) =>
+      resolveComposerProviderSelection({
+        entries,
+        candidateInstanceIds: [candidate === null ? null : ProviderInstanceId.make(candidate)],
+        lockedProvider: null,
+        lockedInstanceId: null,
+      }).selectedProviderEntry?.instanceId;
+
+    expect(select(null)).toBe(expected);
+    if (entries[0]!.enabled) expect(select("codex")).toBe("codex");
+  });
+
+  it("starts a new chat on no agent while every agent needs attention", () => {
+    expect(
+      resolveComposerProviderSelection({
+        entries: [entry("codex", "codex", { status: "warning" })],
+        candidateInstanceIds: [null],
+        lockedProvider: null,
+        lockedInstanceId: null,
+      }).selectedProviderEntry,
+    ).toBeUndefined();
+  });
+
   it("keeps a signed-out selection instead of silently switching providers", () => {
     const signedOutEntry = entry("antigravity", "google_work", {
       status: "error",

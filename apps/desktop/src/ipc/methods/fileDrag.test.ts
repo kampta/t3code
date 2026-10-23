@@ -29,7 +29,7 @@ it.effect("only drags existing absolute paths from the host environment and app 
       startFileDrag.handler({ environmentId, path: target }, { sender: { id: sender } }).pipe(
         Effect.provideService(DesktopEnvironment.DesktopEnvironment, {
           path,
-          stateDir,
+          serverStateDir: stateDir,
           platform,
         } as DesktopEnvironment.DesktopEnvironment["Service"]),
         Effect.provideService(ElectronWindow.ElectronWindow, {

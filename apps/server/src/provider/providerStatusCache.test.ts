@@ -7,7 +7,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
 
-import { hydrateCachedProvider } from "./providerStatusCache.ts";
+import { hydrateCachedProvider, orderProviderSnapshots } from "./providerStatusCache.ts";
 
 const emptyCapabilities = createModelCapabilities({ optionDescriptors: [] });
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
@@ -31,6 +31,16 @@ const makeProvider = (
 });
 
 it.layer(NodeServices.layer)("providerStatusCache", (it) => {
+  it("lists Codex first, which clients start new chats on", () => {
+    const drivers = ["acpRegistry", "claudeAgent", "cursor", "codex", "pi"];
+    assert.strictEqual(
+      orderProviderSnapshots(
+        drivers.map((driver) => makeProvider(ProviderDriverKind.make(driver))),
+      )[0]?.driver,
+      CODEX_DRIVER,
+    );
+  });
+
   it("hydrates cached provider status while preserving current settings-derived models", () => {
     const cachedCodex = makeProvider(CODEX_DRIVER, {
       checkedAt: "2026-04-10T12:00:00.000Z",

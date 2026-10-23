@@ -130,7 +130,10 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
 
   // Must not yield: the bridge registers a scheme Electron rejects once ready.
-  const userDataPath = yield* DesktopUserData.resolveUserDataPath(environment);
+  const userDataPath = yield* DesktopUserData.resolveUserDataPath({
+    ...environment,
+    isDevelopment: environment.isDevelopmentBuild,
+  });
   yield* electronApp.setPath("userData", userDataPath);
 
   const env = yield* HostProcess.Environment;
@@ -184,12 +187,12 @@ export const make = Effect.gen(function* () {
       try: () =>
         createDesktopClerkBridge(
           path.resolve(environment.stateDir, "clerk"),
-          environment.isDevelopment,
+          environment.isDevelopmentBuild,
         ),
       catch: (cause) =>
         new DesktopClerkBridgeInitializationError({
           stateDir: environment.stateDir,
-          isDevelopment: environment.isDevelopment,
+          isDevelopment: environment.isDevelopmentBuild,
           cause,
         }),
     }),
@@ -199,7 +202,7 @@ export const make = Effect.gen(function* () {
         catch: (cause) =>
           new DesktopClerkBridgeCleanupError({
             stateDir: environment.stateDir,
-            isDevelopment: environment.isDevelopment,
+            isDevelopment: environment.isDevelopmentBuild,
             cause,
           }),
       }).pipe(Effect.orDie),
@@ -284,7 +287,7 @@ export const make = Effect.gen(function* () {
 
       const startProviderAuthHandoff = (value: string | undefined) => {
         if (!value) return false;
-        const request = readCodexAuthHandoff(value, environment.isDevelopment);
+        const request = readCodexAuthHandoff(value, environment.isDevelopmentBuild);
         if (!request) return false;
         void runPromise(
           Effect.gen(function* () {
@@ -311,7 +314,7 @@ export const make = Effect.gen(function* () {
       };
       const resumeProviderAuth = (value: string | undefined) => {
         const destination = providerAuthReturnUrl(value);
-        const expectedOrigin = `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}://app`;
+        const expectedOrigin = `${ElectronProtocol.getDesktopScheme(environment.isDevelopmentBuild)}://app`;
         if (!destination?.startsWith(`${expectedOrigin}/`)) return false;
         void runPromise(
           Effect.gen(function* () {
@@ -350,7 +353,7 @@ export const make = Effect.gen(function* () {
         void runPromise(webLinks.receive(NodeURL.pathToFileURL(file).href));
       };
       for (const file of pendingOpenFiles.splice(0)) handleOpenFile(file);
-      const appSchemePrefix = `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}://`;
+      const appSchemePrefix = `${ElectronProtocol.getDesktopScheme(environment.isDevelopmentBuild)}://`;
       let relaunchAfterQuit = false;
       handleSecondInstance = (argv, additionalData) => {
         // dev-electron.mjs tags its launches. One that lost the single-instance lock to a

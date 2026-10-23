@@ -101,6 +101,9 @@ Open **Settings → Providers**, select the environment, and enable the provider
 - **Updates**: Click **Update now** on outdated provider cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
 - **Multiple instances**: Add extra provider instances for separate accounts, API keys, or custom endpoints (mark secret env vars as sensitive).
 
+When you haven't picked an agent or set a default, a new session starts on Codex if it is ready,
+and otherwise on the next agent that needs no attention.
+
 ### Provider check timeouts
 
 If a working CLI times out during T3 Code's readiness check, increase its probe deadline (in milliseconds) in the server's environment (or systemd override / `service.env`) and restart:

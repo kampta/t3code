@@ -1,3 +1,4 @@
+import { resolveNewChatModelOption } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
@@ -44,6 +45,25 @@ describe("buildModelOptions", () => {
       "codex:c",
     ]);
     expect(keys(buildModelOptions(config, select("b"), null))).toEqual(["codex:a", "codex:b"]);
+  });
+
+  it("starts new chats on Codex, or the next agent while Codex needs attention", () => {
+    const startsOn = (status: string) => {
+      const provider = makeConfig([]).providers[0]!;
+      const config = {
+        ...makeConfig([]),
+        providers: [
+          { ...provider, status },
+          { ...provider, instanceId: "claudeAgent", driver: "claudeAgent", status: "ready" },
+        ],
+      } as unknown as ServerConfig;
+      return resolveNewChatModelOption(
+        buildModelOptions(config, null, null),
+        (option) => option.driver,
+      )?.key;
+    };
+    expect(startsOn("ready")).toBe("codex:a");
+    expect(startsOn("warning")).toBe("claudeAgent:a");
   });
 
   it("preserves official ACP provider icon URLs on options and groups", () => {

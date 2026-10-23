@@ -1,5 +1,8 @@
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import {
+  isProviderSnapshotNewChatReady,
+  resolveProviderInstanceDisplayName,
+} from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
@@ -20,6 +23,7 @@ export type ModelOption = {
   readonly driver: string;
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
+  readonly isProviderUnready?: boolean;
   readonly supportsAudioInput?: boolean;
   readonly capabilities: ModelCapabilities | null;
   readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
@@ -163,6 +167,7 @@ function computeModelOptions(
         driver: provider.driver,
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
+        ...(isProviderSnapshotNewChatReady(provider) ? {} : { isProviderUnready: true }),
         supportsAudioInput: model.supportsAudioInput === true,
         capabilities: model.capabilities,
         supportedRuntimeModes: provider.supportedRuntimeModes,

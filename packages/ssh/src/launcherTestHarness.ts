@@ -73,6 +73,8 @@ export function runLauncher(
     readonly archive?: boolean;
     readonly clearMarkerOnReady?: boolean;
     readonly recordedKind?: "managed" | "external";
+    // How ps reports the recorded server's program when another build's runner launched it.
+    readonly launchedByAnotherBuildAs?: string;
     readonly clockJump?: number;
     readonly readyAt?: number;
     readonly initialPort?: number;
@@ -190,7 +192,7 @@ fi`,
   case " $* " in *" -p "*) printf 'ps: unrecognized option: p\\n' >&2; exit 1 ;; esac
 fi
 if [ "$*" = "-ww -o args= -p $TEST_SERVER_PID" ]; then
-  printf '/bin/sh %s/.t3/ssh-launch/test-target/run-t3.sh serve --host 127.0.0.1 --port 5999\\n' "$HOME"
+  printf '%s serve --host 127.0.0.1 --port 5999\\n' "\${TEST_SERVER_PROGRAM:-/bin/sh $HOME/.t3/ssh-launch/test-target/run-t3.sh}"
   exit 0
 fi
 if [ -n "$TEST_SERVER_STAT" ] && [ "$*" = "-o stat= -p $TEST_SERVER_PID" ]; then
@@ -222,7 +224,10 @@ PATH=/usr/bin:/bin exec ps "$@"`,
       NodeFS.writeFileSync(NodePath.join(state, "managed"), options.recordedKind);
       const runner = script.split("cat >\"$RUNNER_NEXT\" <<'SH'\n")[1]?.split("\nSH\n")[0];
       if (!runner) throw new Error("runner missing");
-      NodeFS.writeFileSync(NodePath.join(state, "run-t3.sh"), runner + "\n");
+      NodeFS.writeFileSync(
+        NodePath.join(state, "run-t3.sh"),
+        `${runner}\n${options.launchedByAnotherBuildAs === undefined ? "" : "# another build\n"}`,
+      );
     }
     if (options.archive) {
       executable("node", 'printf "unexpected host node invocation\\n" >&2; exit 1');
@@ -291,6 +296,7 @@ ${script}`,
         TEST_CLEAR_MARKER: options.clearMarkerOnReady ? "1" : "0",
         TEST_CLOCK_JUMP: options.clockJump === undefined ? "" : String(options.clockJump),
         TEST_SERVER_PID: String(process.pid),
+        TEST_SERVER_PROGRAM: options.launchedByAnotherBuildAs ?? "",
         TEST_READY_AT: String(options.readyAt ?? 1_000_000),
         TEST_INITIAL_PORT: options.initialPort === undefined ? "" : String(options.initialPort),
         TEST_SERVER_STAT: options.recordedServer?.stat ?? "",

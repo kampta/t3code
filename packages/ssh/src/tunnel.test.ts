@@ -862,6 +862,56 @@ describe("ssh tunnel scripts", () => {
     }),
   );
 
+  it.effect("leaves the remote server running until an explicit disconnect", () => {
+    const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
+    let tunnelKills = 0;
+    let stops = 0;
+    const spawner = ChildProcessSpawner.make((command) =>
+      Effect.sync(() => {
+        const args = commandArgs(command);
+        if (args.includes("-G")) return makeSuccessfulProcess("");
+        if (args.includes("-N")) {
+          return makeRunningProcess(() => {
+            tunnelKills += 1;
+          });
+        }
+        if (args.includes("-c")) return makeSuccessfulProcess('{"remotePort":3773}\n');
+        stops += 1;
+        return makeSuccessfulProcess('{"stopped":true}\n');
+      }),
+    );
+    const layer = Layer.mergeAll(
+      NodeServices.layer,
+      NodeCrypto.layer,
+      Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Layer.succeed(HttpClient.HttpClient, testHttpClient),
+      Layer.succeed(NetService.NetService, testNetService),
+      SshAuth.SshPasswordPrompt.disabledLayer,
+      SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+    );
+    const connect = Effect.flatMap(SshTunnel.SshEnvironmentManager, (manager) =>
+      manager.ensureEnvironment(target).pipe(Effect.as(manager)),
+    );
+    return Effect.gen(function* () {
+      // Quitting the app closes this scope with the tunnel still open.
+      yield* connect.pipe(
+        Effect.flatMap((manager) => manager.closeAllTunnels),
+        Effect.andThen(connect),
+        Effect.provide(layer),
+        Effect.scoped,
+      );
+      assert.equal(tunnelKills, 2);
+      assert.equal(stops, 0);
+
+      yield* connect.pipe(
+        Effect.flatMap((manager) => manager.disconnectEnvironment(target)),
+        Effect.provide(layer),
+        Effect.scoped,
+      );
+      assert.equal(stops, 1);
+    });
+  });
+
   it.effect.each(["local tunnel", "remote server"] as const)(
     "waits for %s shutdown before reconnecting the same target",
     (stalledStep) =>
@@ -1572,6 +1622,31 @@ describe("SSH launch during desktop update", () => {
       assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
       assert.isFalse(result.events.some((event) => event.startsWith("start ")));
     }),
+  );
+
+  // The deploy that rebuilds a source checkout restarts its server; a reconnecting desktop must not.
+  it.effect.each([
+    { program: "node /fake/server.ts", replaced: false },
+    { program: "node /other/server.ts", replaced: true },
+  ])(
+    "another build's managed server running $program is replaced: $replaced",
+    ({ program, replaced }) =>
+      Effect.gen(function* () {
+        const result = runLauncher(yield* captureLauncher, {
+          recordedKind: "managed",
+          initialPort: 5999,
+          launchedByAnotherBuildAs: program,
+        });
+        assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
+        assert.equal(
+          result.events.some((event) => event.startsWith("kill ")),
+          replaced,
+        );
+        assert.equal(
+          result.events.some((event) => event.startsWith("start ")),
+          replaced,
+        );
+      }),
   );
 
   it.effect("probes a managed server its runtime record names only once on reconnect", () =>

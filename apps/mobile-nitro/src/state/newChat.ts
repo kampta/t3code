@@ -1,3 +1,4 @@
+import { resolveNewChatModelOption } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
@@ -295,8 +296,7 @@ export function defaultNewThreadModel(
       : null;
   const defaultSelection =
     usableDefault ??
-    options.find((option) => option.isDefault)?.selection ??
-    options[0]?.selection ??
+    resolveNewChatModelOption(options, (option) => option.driver)?.selection ??
     null;
   return resolveNewThreadModelSelection({
     defaultSelection,

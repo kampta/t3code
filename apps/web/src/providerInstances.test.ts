@@ -1,5 +1,6 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 import {
   applyProviderInstanceSettings,
@@ -7,6 +8,7 @@ import {
   getDefaultProviderInstanceModel,
   isProviderInstancePickerReady,
   resolveDefaultProviderModelSelection,
+  resolveProjectDefaultProviderModelSelection,
   resolveProviderInstanceInitials,
   resolveSelectableProviderInstance,
 } from "./providerInstances";
@@ -342,6 +344,34 @@ describe("resolveDefaultProviderModelSelection", () => {
         null,
       ),
     ).toBeNull();
+  });
+});
+
+describe("resolveProjectDefaultProviderModelSelection", () => {
+  it("starts on Codex's own instance, or the next agent while Codex needs attention", () => {
+    const startsOn = (status: ServerProvider["status"]) =>
+      resolveProjectDefaultProviderModelSelection(
+        [
+          ...["codex_work", "codex"].map((instanceId) =>
+            provider({
+              provider: ProviderDriverKind.make("codex"),
+              instanceId,
+              status,
+              models: [model("gpt-other"), model("gpt-default", false, true)],
+            }),
+          ),
+          provider({
+            provider: ProviderDriverKind.make("claudeAgent"),
+            instanceId: "claudeAgent",
+            models: [model("claude-opus-4-8")],
+          }),
+        ],
+        DEFAULT_SERVER_SETTINGS,
+        null,
+      );
+
+    expect(startsOn("ready")).toEqual({ instanceId: "codex", model: "gpt-default" });
+    expect(startsOn("warning")).toEqual({ instanceId: "claudeAgent", model: "claude-opus-4-8" });
   });
 });
 

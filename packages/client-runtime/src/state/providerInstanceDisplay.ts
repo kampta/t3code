@@ -1,4 +1,5 @@
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   defaultInstanceIdForDriver,
   type ProviderDriverKind,
@@ -234,4 +235,39 @@ export function isProviderSnapshotPickerReady(snapshot: ProviderReadinessSnapsho
     snapshot.auth.status === "authenticated" &&
     snapshot.models.length > 0
   );
+}
+
+/** Whether a new chat may start here unasked. With `modelsRetained`, only the last check failed. */
+export function isProviderSnapshotNewChatReady(
+  snapshot: Pick<ServerProvider, "availability" | "status" | "modelsRetained">,
+): boolean {
+  if (snapshot.availability === "unavailable") return false;
+  return (
+    snapshot.status === "ready" ||
+    (snapshot.status === "warning" && snapshot.modelsRetained === true)
+  );
+}
+
+/**
+ * The model a new chat starts on when nothing was picked. `options` keep the server's order, which
+ * lists Codex first; an agent's built-in instance goes before the accounts added to it.
+ */
+export function resolveNewChatModelOption<
+  T extends {
+    readonly selection: ModelSelection;
+    readonly isDefault: boolean;
+    readonly isLegacy: boolean;
+    readonly isUnavailable?: boolean;
+    readonly isProviderUnready?: boolean;
+  },
+>(options: ReadonlyArray<T>, driverOf: (option: T) => string): T | undefined {
+  const ready = options.filter(
+    (option) => !option.isUnavailable && !option.isProviderUnready && !option.isLegacy,
+  );
+  if (ready[0] === undefined) return undefined;
+  const driver = driverOf(ready[0]);
+  const sameDriver = ready.filter((option) => driverOf(option) === driver);
+  const builtIn = sameDriver.filter((option) => option.selection.instanceId === driver);
+  const choices = builtIn.length > 0 ? builtIn : sameDriver;
+  return choices.find((option) => option.isDefault) ?? choices[0];
 }

@@ -123,6 +123,7 @@ import type { DesktopPreviewOverlay } from "../previewStateStore";
 import type { RightPanelSurface } from "../rightPanelStore";
 import {
   NO_PROVIDER_MODEL_SELECTION,
+  resolveNewChatProviderInstanceEntry,
   resolveSelectableProviderInstanceEntry,
   type ProviderInstanceEntry,
 } from "../providerInstances";
@@ -591,6 +592,7 @@ export function resolveComposerProviderSelection(input: {
   const requestedDriverKind =
     input.lockedProvider ??
     input.entries.find((entry) => entry.instanceId === requestedInstanceId)?.driverKind ??
+    resolveNewChatProviderInstanceEntry(input.entries)?.driverKind ??
     input.entries[0]?.driverKind ??
     ProviderDriverKind.make("unconfigured");
   const lockedContinuationGroupKey = input.lockedProvider
@@ -608,6 +610,11 @@ export function resolveComposerProviderSelection(input: {
       (!lockedContinuationGroupKey || entry.continuationGroupKey === lockedContinuationGroupKey) &&
       (!requiresExactInstance || entry.instanceId === input.lockedInstanceId),
   );
+  // A thread stays with its agent; a new chat never falls back to one that needs attention.
+  const resolveFallbackEntry = (entries: ReadonlyArray<ProviderInstanceEntry>) =>
+    input.lockedProvider
+      ? resolveSelectableProviderInstanceEntry(entries, undefined)
+      : resolveNewChatProviderInstanceEntry(entries);
   const selectedProviderEntry =
     input.candidateInstanceIds
       .map((candidate) =>
@@ -616,11 +623,10 @@ export function resolveComposerProviderSelection(input: {
         ),
       )
       .find((entry) => entry !== undefined) ??
-    resolveSelectableProviderInstanceEntry(
+    resolveFallbackEntry(
       compatibleEntries.filter((entry) => entry.driverKind === requestedDriverKind),
-      undefined,
     ) ??
-    resolveSelectableProviderInstanceEntry(compatibleEntries, undefined);
+    resolveFallbackEntry(compatibleEntries);
   const unavailableProviderInstanceId = selectedProviderEntry
     ? undefined
     : input.lockedProvider

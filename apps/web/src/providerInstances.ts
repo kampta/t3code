@@ -15,6 +15,7 @@ import type {
 import { resolveReportedProviderEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 import {
   isProviderSnapshotHealthy,
+  isProviderSnapshotNewChatReady,
   isProviderSnapshotPickerReady,
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
@@ -249,6 +250,18 @@ export function resolveSelectableProviderInstanceEntry(
   );
 }
 
+/** What a new chat starts on when nothing was picked. The server lists Codex first. */
+export function resolveNewChatProviderInstanceEntry(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+): ProviderInstanceEntry | undefined {
+  return entries.find(
+    (entry) =>
+      isSelectableProviderInstanceEntry(entry) &&
+      entry.installed &&
+      isProviderSnapshotNewChatReady(readinessSnapshot(entry)),
+  );
+}
+
 export function resolveSelectableProviderInstance(
   providers: ReadonlyArray<ServerProvider>,
   instanceId: ProviderInstanceId | undefined,
@@ -273,13 +286,9 @@ export function resolveProjectDefaultProviderModelSelection(
   settings: ServerSettings,
   projectId: ProjectId | null,
 ): ModelSelection | null {
-  const entries = providerInstanceEntriesFor(providers, settings, projectId);
-  // Matches resolveComposerProviderSelection: the first driver group wins before any other.
-  const entry =
-    resolveSelectableProviderInstanceEntry(
-      entries.filter((candidate) => candidate.driverKind === entries[0]?.driverKind),
-      undefined,
-    ) ?? resolveSelectableProviderInstanceEntry(entries, undefined);
+  const entry = resolveNewChatProviderInstanceEntry(
+    providerInstanceEntriesFor(providers, settings, projectId),
+  );
   const model = entry ? getDefaultProviderInstanceModel(providers, entry.instanceId) : undefined;
   return entry && model ? { instanceId: entry.instanceId, model } : null;
 }

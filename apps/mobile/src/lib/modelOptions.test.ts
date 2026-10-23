@@ -296,6 +296,46 @@ describe("mobile model options", () => {
     ).toBeNull();
   });
 
+  it.each([
+    ["Codex", {}, "codex-default"],
+    ["Codex after one late check", { status: "warning", modelsRetained: true }, "codex-default"],
+    ["the next agent while Codex needs attention", { status: "warning" }, "claudeAgent-default"],
+    ["the next agent while Codex is broken", { status: "error" }, "claudeAgent-default"],
+  ])("starts new tasks with no pick on %s", (_, codex, expected) => {
+    const provider = (instanceId: string, driver: string, overrides = {}) => ({
+      instanceId,
+      driver,
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "authenticated" },
+      models: ["other", "default"].map((name) => ({
+        slug: `${instanceId}-${name}`,
+        name,
+        isCustom: false,
+        isDefault: name === "default",
+        capabilities: null,
+      })),
+      ...overrides,
+    });
+    const config = {
+      providers: [
+        provider("codex_work", "codex", codex),
+        provider("codex", "codex", codex),
+        provider("claudeAgent", "claudeAgent"),
+      ],
+    } as unknown as ServerConfig;
+
+    expect(
+      resolveNewTaskModelSelection({
+        draftSelection: null,
+        projectDefaultSelection: null,
+        stickySelection: null,
+        modelOptions: buildModelOptions(config, null, undefined, null),
+      })?.model,
+    ).toBe(expected);
+  });
+
   describe("project-aware enablement", () => {
     const projectId = ProjectId.make("project-a");
     const instanceId = ProviderInstanceId.make("codex_work");

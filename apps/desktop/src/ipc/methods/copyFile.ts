@@ -142,7 +142,8 @@ export const copyFile = makeIpcMethod({
     if (latestCopy) yield* Deferred.succeed(latestCopy, "superseded");
     latestCopy = superseded;
     const fs = yield* FileSystem.FileSystem;
-    const { path, platform, stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
+    const { path, platform, stateDir, serverStateDir } =
+      yield* DesktopEnvironment.DesktopEnvironment;
 
     const copy = Effect.gen(function* () {
       const hostEnvironmentId = yield* getHostEnvironmentId.handler(undefined);
@@ -151,7 +152,11 @@ export const copyFile = makeIpcMethod({
       const original =
         hostPath === null
           ? null
-          : yield* Effect.promise(() => hostFileOutsideState(hostPath, stateDir));
+          : yield* Effect.promise(
+              async () =>
+                (await hostFileOutsideState(hostPath, stateDir)) &&
+                (await hostFileOutsideState(hostPath, serverStateDir)),
+            );
       let directory: string | null = null;
       if (original !== null) {
         yield* writeFileToClipboard(original);

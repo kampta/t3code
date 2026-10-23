@@ -72,7 +72,9 @@ through `/api/preview/tunnel` on the environment's own origin:
 
 - Tailscale supplies an endpoint for normal pairing; auth remains the environment's responsibility.
 - [SSH cleanup](../../packages/ssh/src/tunnel.ts) stops a remote server only if the launcher started
-  it; a server discovered already running must survive client disconnect.
+  it, and only on an explicit disconnect. Quitting the app or losing the tunnel leaves it running,
+  because phones and other clients may still use it. A server discovered already running must survive
+  client disconnect.
 - Remote servers outlive client releases. Clients negotiate features via advertised capabilities
   rather than assuming version parity. Process replacement uses the
   [update protocol](./07_server-updates.md).
