@@ -136,6 +136,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
     }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
   );
 
+  it.effect("keeps a paired device signed in while its socket stays open", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionStore.SessionStore;
+      const device = yield* sessions.issue({
+        subject: "one-time-token",
+        method: "bearer-access-token",
+      });
+      const invalidated = yield* Deferred.make<void>();
+      const socket = yield* sessions
+        .awaitInvalidation(device.sessionId)
+        .pipe(
+          Effect.andThen(Deferred.succeed(invalidated, undefined)),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+      yield* TestClock.adjust(Duration.days(1)).pipe(Effect.repeat({ times: 89 }));
+      expect(yield* Deferred.isDone(invalidated)).toBe(false);
+      yield* Fiber.interrupt(socket);
+      yield* TestClock.adjust(Duration.days(30));
+      expect((yield* sessions.verify(device.token)).sessionId).toBe(device.sessionId);
+      yield* TestClock.adjust(Duration.days(31));
+      expect((yield* sessions.verify(device.token).pipe(Effect.flip))._tag).toBe(
+        "SessionTokenExpiredError",
+      );
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
+
   it.effect.each([
     { name: "a renewal for the same key", renewal: {}, closesAtMinute: 119 },
     {

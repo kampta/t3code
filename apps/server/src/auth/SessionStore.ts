@@ -446,7 +446,7 @@ export class SessionStore extends Context.Service<
       sessionId: AuthSessionId,
       expiresAt: DateTime.Utc,
       step: Duration.Duration,
-    ) => Effect.Effect<Option.Option<DateTime.Utc>, SessionCredentialInternalError>;
+    ) => Effect.Effect<Option.Option<DateTime.Utc>, SessionCredentialVerificationError>;
     readonly issueWebSocketToken: (
       sessionId: AuthSessionId,
       input?: {
@@ -494,6 +494,12 @@ export class SessionStore extends Context.Service<
 
 const SIGNING_SECRET_NAME = "server-signing-key";
 const DEFAULT_SESSION_TTL = Duration.days(30);
+// A device paired with a plain bearer token cannot renew it, so using the token does.
+const PAIRED_DEVICE_SUBJECTS: ReadonlySet<string> = new Set([
+  "one-time-token",
+  "administrative-bootstrap",
+]);
+const PAIRED_DEVICE_RENEWAL_STEP = Duration.days(1);
 const DEFAULT_WEBSOCKET_TOKEN_TTL = Duration.minutes(5);
 
 const SessionClaims = Schema.Struct({
@@ -551,6 +557,12 @@ function toClientMetadata(record: {
     ...(record.browser ? { browser: record.browser } : {}),
   };
 }
+
+/** Holds a pairing link's bearer token. The CLI issues its own to a bot, under any subject. */
+const isPairedDevice = (session: AuthSessions.AuthSessionRecord) =>
+  session.method === "bearer-access-token" &&
+  PAIRED_DEVICE_SUBJECTS.has(session.subject) &&
+  session.client.deviceType !== "bot";
 
 function toAuthClientSession(input: Omit<AuthClientSession, "current">): AuthClientSession {
   return {
@@ -886,10 +898,6 @@ const make = Effect.gen(function* () {
           expirationClaim: claims.exp,
         });
       }
-      // A peer link's session renews while it is used and its token is never
-      // reissued, so the session row holds its deadline, not the token.
-      const rowHoldsDeadline = claims.plk === 1;
-
       const row = yield* authSessions
         .getById({ sessionId: claims.sid })
         .pipe(
@@ -906,6 +914,10 @@ const make = Effect.gen(function* () {
           revokedAt: row.value.revokedAt,
         });
       }
+      const pairedDevice = isPairedDevice(row.value);
+      // A peer link's or paired device's session renews while it is used and its token is
+      // never reissued, so the session row holds its deadline, not the token.
+      const rowHoldsDeadline = claims.plk === 1 || pairedDevice;
       if (!rowHoldsDeadline && claims.exp <= observedAt.epochMilliseconds) {
         return yield* new SessionTokenExpiredError({
           sessionId: claims.sid,
@@ -920,13 +932,20 @@ const make = Effect.gen(function* () {
           observedAt,
         });
       }
+      const renewed = pairedDevice
+        ? yield* renewPairedDevice(row.value, observedAt)
+        : Option.some(row.value.expiresAt);
+      // A revoke can land between the read above and the renewal.
+      if (Option.isNone(renewed)) {
+        return yield* new UnknownSessionTokenError({ sessionId: claims.sid });
+      }
 
       return {
         sessionId: claims.sid,
         token,
         method: claims.method,
         client: toClientMetadata(row.value.client),
-        expiresAt: rowHoldsDeadline ? row.value.expiresAt : expiresAt.value,
+        expiresAt: rowHoldsDeadline ? renewed.value : expiresAt.value,
         subject: claims.sub,
         scopes: row.value.scopes,
         ...(claims.jkt ? { proofKeyThumbprint: claims.jkt } : {}),
@@ -992,6 +1011,22 @@ const make = Effect.gen(function* () {
         (cause) => new SessionCredentialVerificationError({ sessionId, cause }),
       ),
   );
+
+  /** Keeps the full lifetime ahead of a use, and a step more, so a busy device writes once a step. */
+  const renewPairedDevice = Effect.fnUntraced(function* (
+    session: AuthSessions.AuthSessionRecord,
+    now: DateTime.Utc,
+  ) {
+    const window = Duration.toMillis(DEFAULT_SESSION_TTL);
+    if (session.expiresAt.epochMilliseconds - now.epochMilliseconds > window) {
+      return Option.some(session.expiresAt);
+    }
+    return yield* extend(
+      session.sessionId,
+      DateTime.add(now, { milliseconds: window + Duration.toMillis(PAIRED_DEVICE_RENEWAL_STEP) }),
+      PAIRED_DEVICE_RENEWAL_STEP,
+    );
+  });
 
   const renew: SessionStore["Service"]["renew"] = Effect.fn("SessionStore.renew")(
     function* (token, input) {
@@ -1335,7 +1370,13 @@ const make = Effect.gen(function* () {
           const now = yield* DateTime.now;
           const remaining = current.expiresAt.epochMilliseconds - now.epochMilliseconds;
           if (remaining > 0) {
-            yield* Effect.raceFirst(nextRemoval, Effect.sleep(Duration.millis(remaining)));
+            // An open socket is use, so it renews a paired device whenever its window falls short.
+            const untilDue = isPairedDevice(current)
+              ? remaining - Duration.toMillis(DEFAULT_SESSION_TTL)
+              : remaining;
+            yield* untilDue > 0
+              ? Effect.raceFirst(nextRemoval, Effect.sleep(Duration.millis(untilDue)))
+              : renewPairedDevice(current, now);
             continue;
           }
           // A renewal can land between the read above and the clock sample.

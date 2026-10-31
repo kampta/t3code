@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts/auth";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -696,6 +697,52 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           }),
         ),
       ),
+    );
+
+    it.effect.each(["one-time-token", "administrative-bootstrap"] as const)(
+      "keeps a paired bearer session signed in while it is used ($0)",
+      (subject) =>
+        Effect.gen(function* () {
+          const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+          const pairing = yield* subject === "one-time-token"
+            ? serverAuth.issuePairingCredential()
+            : serverAuth.issueStartupPairingCredential();
+          const paired = yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
+            pairing.credential,
+            undefined,
+            { ...requestMetadata, deviceType: "mobile" },
+          );
+          const request = makeBearerRequest(paired.access_token);
+
+          // The second use falls within a day of the first renewal, so it is not written.
+          for (const idle of ["1 minute", "23 hours", "30 days", "30 days"] as const) {
+            yield* TestClock.adjust(idle);
+            const session = yield* serverAuth.authenticateHttpRequest(request);
+            expect(session.subject).toBe(subject);
+          }
+          yield* TestClock.adjust("31 days");
+          const idleError = yield* serverAuth.authenticateHttpRequest(request).pipe(Effect.flip);
+
+          expect(idleError._tag).toBe("ServerAuthInvalidCredentialError");
+        }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
+    it.effect("keeps a CLI session's lifetime fixed even under a pairing subject", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const issued = yield* serverAuth.issueSession({
+          subject: "one-time-token",
+          ttl: Duration.hours(1),
+        });
+        const request = makeBearerRequest(issued.token);
+
+        yield* TestClock.adjust("30 minutes");
+        yield* serverAuth.authenticateHttpRequest(request);
+        yield* TestClock.adjust("30 minutes");
+        const error = yield* serverAuth.authenticateHttpRequest(request).pipe(Effect.flip);
+
+        expect(error._tag).toBe("ServerAuthInvalidCredentialError");
+      }).pipe(Effect.provide(layerEnvironmentAuth())),
     );
 
     it.effect("issues startup pairing URLs that bootstrap administrative sessions", () =>
