@@ -386,7 +386,8 @@ const readPersistedObservabilitySettings: Effect.Effect<
 });
 
 const resolveOtlpEndpoints = Effect.gen(function* () {
-  const otel = yield* OtelEnvironment.load;
+  // Personal builds keep the desktop's traces and logs local, whatever endpoint is configured.
+  const otel = { ...(yield* OtelEnvironment.load), disabled: true };
   if (otel.disabled) {
     return {
       traces: undefined,

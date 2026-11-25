@@ -53,12 +53,16 @@ interface Harness {
   readonly holdFirstSend?: Effect.Effect<void>;
 }
 
+// This build's own layer never sends, so these tests build upstream's service themselves.
+const layerSending = Layer.effect(AnalyticsService.AnalyticsService, AnalyticsService.make);
+
 /** Runs `program` against the service and returns every batch it posted. */
 const sentBy = <E>(
   program: (
     analytics: AnalyticsService.AnalyticsService["Service"],
   ) => Effect.Effect<void, E, never>,
   { env = {}, policy, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
+  layer: typeof layerSending = layerSending,
 ) =>
   Effect.gen(function* () {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
@@ -73,7 +77,7 @@ const sentBy = <E>(
     );
     yield* Effect.flatMap(AnalyticsService.AnalyticsService, program).pipe(
       Effect.provide(
-        AnalyticsService.layer.pipe(
+        layer.pipe(
           Layer.provide(
             Layer.mergeAll(
               ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),
@@ -119,6 +123,34 @@ const TURN = {
 };
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService", (it) => {
+  it.effect("this build sends nothing, even when the environment and settings ask for Full", () =>
+    Effect.gen(function* () {
+      const batches = yield* sentBy(
+        (analytics) =>
+          Effect.gen(function* () {
+            assert.isFalse(yield* analytics.record("provider.turn.completed", TURN));
+            assert.isFalse(
+              yield* analytics.recordError({
+                runtime: "server",
+                source: "defect",
+                errorTag: "TypeError",
+              }),
+            );
+            const refused = yield* analytics.setTier({ tier: "full" }).pipe(Effect.flip);
+            assert.equal(refused.message, "Telemetry is locked to off by this build.");
+            yield* analytics.flush;
+            yield* TestClock.adjust("1 minute");
+          }),
+        {
+          env: { T3CODE_TELEMETRY_ENABLED: "true", T3CODE_TELEMETRY_TIER: "full" },
+          settings: { telemetryTier: "full" },
+        },
+        AnalyticsService.layer,
+      );
+      assert.deepEqual(batches, []);
+    }),
+  );
+
   it.effect("Minimal keeps only the listed fields and sends them in batches of one tier", () =>
     Effect.gen(function* () {
       const batches = yield* sentBy((analytics) =>
@@ -489,7 +521,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
     Effect.gen(function* () {
       const scope = yield* Scope.make();
       const context = yield* Layer.buildWithScope(
-        AnalyticsService.layer.pipe(
+        layerSending.pipe(
           Layer.provide(
             Layer.mergeAll(
               ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),

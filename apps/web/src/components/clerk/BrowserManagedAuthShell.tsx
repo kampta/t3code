@@ -17,7 +17,7 @@ export default function BrowserManagedAuthShell({
   preloadClerkScript(clerkJSScriptUrl({ publishableKey }));
   preloadClerkScript(clerkUIScriptUrl({ publishableKey }));
   return (
-    <ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey}>
+    <ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey} telemetry={false}>
       <ManagedRelayAuthProvider>{children}</ManagedRelayAuthProvider>
     </ClerkProvider>
   );

@@ -1,5 +1,7 @@
 # Product usage data and diagnostics
 
+> **This build sends no telemetry.** Its level is locked to Off in Settings. Agent feedback, crash reports, T3 Connect diagnostics, OpenTelemetry export and agent activity notifications are off too, and logs and traces stay on your computers. The rest of this page describes the official builds.
+
 Choose **Off**, **Minimal** (the default), or **Full** for telemetry. Usage events do not include prompts, responses or file contents. You can include conversation text in an [agent feedback](#agent-feedback) report that you preview and approve.
 
 Change the level in **Settings → General → Privacy & telemetry** in the web and desktop apps. Settings lists a computer only when its level differs from this device. The mobile app has no level: the computer a phone is connected to sends the usage events, at that computer's level.

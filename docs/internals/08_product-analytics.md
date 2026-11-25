@@ -1,5 +1,7 @@
 # Product analytics
 
+> **Personal builds send nothing.** [`AnalyticsService.layer`](../../apps/server/src/telemetry/AnalyticsService.ts) and [`AgentAwarenessRelay.layer`](../../apps/server/src/relay/AgentAwarenessRelay.ts) are inert, so a new upstream caller stays silent without another patch. Upstream's sender below is kept for its tests, which build it with `make`. A new way to send that skips those two layers, such as a client SDK or an exporter, needs its own switch.
+
 The server owns delivery and tier enforcement for usage events. The web and desktop clients also enforce their own tier before sending analytics fields to a host. The mobile apps have no tier on purpose: a phone can connect to several computers and each computer sends the events, so each computer's level decides. Clients never load an analytics browser SDK, and visiting hosted web without an authenticated connection does not count as product use.
 
 ## Identity

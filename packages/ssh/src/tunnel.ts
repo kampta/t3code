@@ -667,6 +667,8 @@ t3_acquire_lock() {
 
 const REMOTE_RUNNER_SCRIPT = `#!/bin/sh
 set -eu
+# Personal builds: the remote may run a published t3, which would send telemetry by default.
+export T3CODE_TELEMETRY_ENABLED=false T3CODE_OTEL_SDK_DISABLED=true
 @@T3_NODE_ENV_SCRIPT@@
 T3_NODE_SCRIPT_PATH=@@T3_NODE_SCRIPT_PATH@@
 if [ -n "$T3_NODE_SCRIPT_PATH" ]; then

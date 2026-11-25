@@ -122,8 +122,9 @@ export const telemetryFleet = createTelemetryFleet({
       telemetryTier: tier,
       telemetryTierUpdatedAt: updatedAt,
     })).then(() => true),
-  applyLocalEffects: (tier) => {
-    chosenTier = tier;
+  applyLocalEffects: () => {
+    // Personal builds send nothing from this device, whatever level is saved.
+    chosenTier = "off";
     applyDeviceTier();
   },
 });

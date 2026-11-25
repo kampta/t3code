@@ -63,6 +63,12 @@ const unauthorized = (error: { readonly message: string }) =>
 const conflict = (error: { readonly message: string }) =>
   Effect.fail(new EnvironmentHttpConflictError({ message: error.message }));
 
+/** Personal builds publish no agent activity. Refused before a relay link is made only for it. */
+const refusePublishing = (requested: boolean) =>
+  requested
+    ? badRequest({ message: "This build has agent activity publishing disabled." })
+    : Effect.void;
+
 const connectErrorCases = {
   CloudLinkRelayConfigInvalidError: badRequest,
   CloudLinkOriginInvalidError: badRequest,
@@ -125,6 +131,7 @@ export const layer = HttpApiBuilder.group(
       .handle("linkProof", ({ payload }) =>
         Effect.gen(function* () {
           yield* requireEnvironmentScope(AuthRelayConfigureScope);
+          yield* refusePublishing(payload.endpoint.providerKind === "manual");
           const proof = yield* toHttpError(cloudLink.linkProof(payload));
           yield* appendCloudCredentialResponseHeaders;
           return proof;
@@ -144,7 +151,8 @@ export const layer = HttpApiBuilder.group(
           const linkableHere =
             principal.scopes.has(AuthRelayConfigureScope) &&
             principal.scopes.has(AuthRelayWriteScope);
-          return { ...state, linkableHere };
+          // An opt-in saved by another build stays unused here.
+          return { ...state, publishAgentActivity: false, linkableHere };
         }),
       )
       .handle("checkReachability", () =>
@@ -157,6 +165,7 @@ export const layer = HttpApiBuilder.group(
       )
       .handle("preferences", ({ payload }) =>
         requireEnvironmentScope(AuthRelayWriteScope).pipe(
+          Effect.andThen(refusePublishing(payload.publishAgentActivity)),
           Effect.andThen(toHttpError(cloudLink.updatePreferences(payload))),
         ),
       )

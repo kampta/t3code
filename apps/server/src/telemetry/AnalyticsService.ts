@@ -658,4 +658,28 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(AnalyticsService, make);
+const LOCKED_OFF = {
+  lockedBy: "environment",
+  lockDetail: "this build",
+  effectiveTier: "off",
+} as const;
+
+/**
+ * Personal builds never send telemetry, whatever the environment or a saved level says. Only
+ * upstream's tests run `make`, so any new use of this layer stays silent too.
+ */
+export const layer = Layer.sync(AnalyticsService, () => {
+  const status: ServerTelemetryStatus = { ...LOCKED_OFF, configuredTier: "off" };
+  return AnalyticsService.of({
+    status: Effect.succeed(status),
+    statusChanges: Stream.concat(Stream.succeed(status), Stream.never),
+    record: Effect.fn("AnalyticsService.record")(() => Effect.succeed(false)),
+    recordError: Effect.fn("AnalyticsService.recordError")(() => Effect.succeed(false)),
+    setTier: Effect.fn("AnalyticsService.setTier")(() =>
+      Effect.fail(new TelemetryLockedError(LOCKED_OFF)),
+    ),
+    flush: Effect.void,
+    recordOwners: Effect.fn("AnalyticsService.recordOwners")(() => Effect.void),
+    watchOwners: Effect.fn("AnalyticsService.watchOwners")(() => Effect.void),
+  });
+});

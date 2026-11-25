@@ -281,6 +281,30 @@ describe("link proof over a non-loopback transport", () => {
     }),
   );
 
+  it.effect("refuses agent activity publishing before a relay link is made for it", () =>
+    Effect.gen(function* () {
+      const { post, exchange } = yield* linkProofClient;
+      const token = yield* exchange(DESKTOP_BOOTSTRAP_TOKEN);
+      const authorization = { authorization: `Bearer ${token}` };
+      const publishOnly = {
+        ...proofRequest,
+        endpoint: { ...proofRequest.endpoint, providerKind: "manual" },
+      };
+      const refusal = { message: "This build has agent activity publishing disabled." };
+      const link = yield* post("/api/connect/link-proof", publishOnly, authorization);
+      expect(link.status).toBe(400);
+      expect(yield* responseJson(link)).toMatchObject(refusal);
+
+      const path = "/api/connect/preferences";
+      const enable = yield* post(path, { publishAgentActivity: true }, authorization);
+      expect(enable.status).toBe(400);
+      expect(yield* responseJson(enable)).toMatchObject(refusal);
+      const disable = yield* post(path, { publishAgentActivity: false }, authorization);
+      expect(disable.status).toBe(200);
+      expect(yield* responseJson(disable)).toMatchObject({ publishAgentActivity: false });
+    }),
+  );
+
   it.effect("requires explicit permission to configure the relay", () =>
     Effect.gen(function* () {
       const { post, exchange } = yield* linkProofClient;
